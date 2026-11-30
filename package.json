@@ -1,0 +1,25 @@
+{
+  "name": "honeypot-network",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Honeypot Network & Threat Intelligence Platform — multi-protocol honeypot simulation, MITRE ATT&CK mapping, and a real-time analyst dashboard.",
+  "workspaces": [
+    "packages/*",
+    "api-mock",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c magenta,cyan \"npm run dev -w api-mock\" \"npm run dev -w web\"",
+    "build": "npm run build --workspace web",
+    "typecheck": "npm run typecheck --workspace api-mock && npm run typecheck --workspace web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true
+  }
+}
