@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-page font-sans text-[14px] text-ink;
+  }
+  ::selection {
+    @apply bg-accent-200/60;
+  }
+}
+
+@layer components {
+  .mono {
+    @apply font-mono text-[12.5px] tracking-tight;
+  }
+  .focus-ring {
+    @apply border-line focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/25;
+  }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c9cfd8 transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #c9cfd8;
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
