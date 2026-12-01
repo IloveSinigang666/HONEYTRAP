@@ -40,6 +40,7 @@ services:
       AUTH_PASSWORD: ${AUTH_PASSWORD:-honeypot-dev}
       MAXMIND_LICENSE_KEY: ${MAXMIND_LICENSE_KEY:-}
       MAXMIND_DB_DIR: /data/maxmind
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
     volumes:
       - maxmind-data:/data/maxmind
     ports:

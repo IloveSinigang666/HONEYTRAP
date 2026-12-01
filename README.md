@@ -23,8 +23,11 @@ The platform now ships with the controls a real deployment needs:
 - **Source enrichment worker** — classifies private/loopback sources, and with
   a `MAXMIND_LICENSE_KEY` in `.env` downloads GeoLite2-City + GeoLite2-ASN
   (weekly refresh, read locally via a pure-Go mmdb reader) to attribute every
-  public source with real country, city, ASN and ISP. Reputation scores are
-  derived from observed behavior; AbuseIPDB drops in via `ABUSEIPDB_API_KEY`.
+  public source with real country, city, ASN and ISP. With `ABUSEIPDB_API_KEY`
+  the noisiest sources get real confidence-of-abuse scores and report counts
+  (1/sec pacing, persistent 900/day quota guard for the free tier); external
+  evidence blends into the reputation score and earns an `ABUSEIPDB` badge
+  when significant. Behavioral scoring remains the fallback for everything else.
 - **Real sensors** (Phase 3) with edge redaction, authenticated ingest, and
   heartbeat-based fleet health.
 

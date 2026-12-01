@@ -117,6 +117,10 @@ CREATE TABLE IF NOT EXISTS reports (
   blocks jsonb NOT NULL
 );
 
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS abuse_score int;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS abuse_reports int NOT NULL DEFAULT 0;
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS abuse_checked_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS settings (
   id int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   data jsonb NOT NULL

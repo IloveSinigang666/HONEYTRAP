@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+
+	"honeypot/internal/enrich"
 )
 
 // EnforceRetention deletes events and closed sessions older than the window.
@@ -118,6 +120,50 @@ func (s *Store) ApplyGeoUpdates(ctx context.Context, updates []GeoUpdate) (int64
 		total += tag.RowsAffected()
 	}
 	return total, nil
+}
+
+// SourcesForReputationCheck lists the noisiest sources due for an external
+// reputation check (never checked, or last checked more than 7 days ago).
+func (s *Store) SourcesForReputationCheck(ctx context.Context, limit int) ([]string, error) {
+	rows, err := s.Pool.Query(ctx, `
+		SELECT ip FROM sources
+		WHERE total_sessions > 0
+		  AND (abuse_checked_at IS NULL OR abuse_checked_at < now() - interval '7 days')
+		ORDER BY total_sessions DESC
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var ip string
+		if err := rows.Scan(&ip); err != nil {
+			return nil, err
+		}
+		out = append(out, ip)
+	}
+	return out, rows.Err()
+}
+
+// ApplyAbuseData stores an external reputation result and folds it into the
+// blended reputation score (external evidence outranks the behavioral
+// heuristic when it is significant; both are shown to the analyst).
+func (s *Store) ApplyAbuseData(ctx context.Context, ip string, result enrich.ReputationResult) error {
+	abuse := result.Score
+	_, err := s.Pool.Exec(ctx, `
+		UPDATE sources SET
+		  abuse_score = $2,
+		  abuse_reports = $3,
+		  abuse_checked_at = now(),
+		  reputation_score = CASE WHEN $2 >= 50 THEN LEAST(98, GREATEST(reputation_score, $2)) ELSE reputation_score END,
+		  listings = CASE
+		    WHEN $2 >= 50 AND NOT listings::text LIKE '%"ABUSEIPDB"%'
+		      THEN listings || '"ABUSEIPDB"'::jsonb
+		    ELSE listings END
+		WHERE ip = $1`,
+		ip, abuse, result.TotalReports)
+	return err
 }
 
 // SetIntegrationSync refreshes an integration card's connection state.

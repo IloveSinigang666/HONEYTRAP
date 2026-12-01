@@ -28,7 +28,7 @@ func env(key, def string) string {
 
 // housekeepingLoop enforces the retention window and refreshes source
 // enrichment on a slow cadence, recording deletions in the audit trail.
-func housekeepingLoop(ctx context.Context, st *store.Store, initialDays int64, maxmind *enrich.MaxMind) {
+func housekeepingLoop(ctx context.Context, st *store.Store, initialDays int64, maxmind *enrich.MaxMind, abuse *enrich.AbuseIPDB) {
 	days := initialDays
 	runRetention := func() {
 		settings, err := st.Settings(ctx)
@@ -78,6 +78,31 @@ func housekeepingLoop(ctx context.Context, st *store.Store, initialDays int64, m
 					log.Printf("[housekeeping] maxmind: enriched %d source(s) with geo/ASN", n)
 				}
 			}
+		}
+		// AbuseIPDB reputation for the noisiest sources (1/sec, quota-guarded)
+		if abuse.Enabled() {
+			_ = st.SetIntegrationSync(ctx, "abuseipdb", true)
+			ips, err := st.SourcesForReputationCheck(ctx, 60)
+			if err == nil && len(ips) > 0 {
+				checked := 0
+				for _, ip := range ips {
+					result, ok := abuse.Check(ctx, ip)
+					if !ok {
+						break // quota exhausted or rate limited — resume next pass
+					}
+					if err := st.ApplyAbuseData(ctx, ip, result); err != nil {
+						log.Printf("[housekeeping] abuseipdb apply: %v", err)
+						break
+					}
+					checked++
+					time.Sleep(time.Second) // 1 req/sec politeness
+				}
+				if checked > 0 {
+					log.Printf("[housekeeping] abuseipdb: checked %d source(s)", checked)
+				}
+			}
+		} else {
+			_ = st.SetIntegrationSync(ctx, "abuseipdb", false)
 		}
 	}
 	runRetention()
@@ -209,7 +234,12 @@ func main() {
 	} else {
 		log.Printf("[server] MAXMIND_LICENSE_KEY not set — geo enrichment uses heuristic classification only")
 	}
-	go housekeepingLoop(ctx, st, retentionDays, maxmind)
+	var abuse *enrich.AbuseIPDB
+	if key := os.Getenv("ABUSEIPDB_API_KEY"); key != "" {
+		abuse = enrich.NewAbuseIPDB(key, env("MAXMIND_DB_DIR", "data/maxmind"))
+		log.Printf("[server] AbuseIPDB reputation enrichment enabled (free-tier quota tracked)")
+	}
+	go housekeepingLoop(ctx, st, retentionDays, maxmind, abuse)
 
 	// Background housekeeping: flag silent live sensors as offline
 	go func() {
