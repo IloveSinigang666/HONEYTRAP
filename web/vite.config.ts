@@ -2,6 +2,11 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
 
+// Point API_TARGET/WS_TARGET at the Go backend (http://localhost:8088) to run
+// the dashboard against PostgreSQL; defaults target the TypeScript mock.
+const apiTarget = process.env.API_TARGET ?? 'http://localhost:4001';
+const wsTarget = process.env.WS_TARGET ?? 'ws://localhost:4001';
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -12,8 +17,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:4001',
-      '/stream': { target: 'ws://localhost:4001', ws: true },
+      '/api': apiTarget,
+      '/stream': { target: wsTarget, ws: true },
     },
   },
   build: {

@@ -1,0 +1,128 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+
+	"honeypot/internal/api"
+	"honeypot/internal/bus"
+	"honeypot/internal/engine"
+	"honeypot/internal/producer"
+	"honeypot/internal/store"
+	"honeypot/internal/ws"
+)
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	port := env("PORT", "8088")
+	dsn := env("DATABASE_URL", "postgres://honeypot:honeypot@localhost:5437/honeypot?sslmode=disable")
+	redisURL := os.Getenv("REDIS_URL")
+	seed := uint32(1337)
+	if v, err := strconv.ParseUint(os.Getenv("SEED"), 10, 32); err == nil && v > 0 {
+		seed = uint32(v)
+	}
+
+	ctx := context.Background()
+
+	log.Printf("[server] connecting to PostgreSQL…")
+	st, err := store.Connect(ctx, dsn)
+	if err != nil {
+		log.Fatalf("[server] database: %v", err)
+	}
+	defer st.Close()
+
+	seeded, err := st.IsSeeded(ctx)
+	if err != nil {
+		log.Fatalf("[server] seed check: %v", err)
+	}
+	if !seeded {
+		log.Printf("[server] generating synthetic telemetry (seed %d)…", seed)
+		world := engine.Generate(seed, time.Now())
+		if err := st.Seed(ctx, world); err != nil {
+			log.Fatalf("[server] seed: %v", err)
+		}
+		log.Printf("[server] seeded %d sessions · %d events · %d sources · %d indicators · %d sensors",
+			len(world.Sessions), len(world.Events), len(world.Sources), len(world.Indicators), len(world.Sensors))
+	}
+
+	st.InitCounters(ctx)
+	if n, err := st.CloseOrphanedActiveSessions(ctx); err == nil && n > 0 {
+		log.Printf("[server] closed %d orphaned active sessions from a previous run", n)
+	}
+
+	// Seed reports if the table is empty
+	reports, err := st.Reports(ctx, "all")
+	if err == nil && len(reports) == 0 {
+		log.Printf("[server] generating seeded reports…")
+		now := time.Now()
+		for i := 1; i <= 7; i++ {
+			end := now.Add(-time.Duration(i) * 24 * time.Hour)
+			if r, err := st.BuildReport(ctx, end.Add(-24*time.Hour), end, "daily"); err == nil {
+				_ = st.InsertReport(ctx, r)
+			}
+		}
+		for i := 1; i <= 3; i++ {
+			end := now.Add(-time.Duration(i) * 7 * 24 * time.Hour)
+			if r, err := st.BuildReport(ctx, end.Add(-7*24*time.Hour), end, "weekly"); err == nil {
+				_ = st.InsertReport(ctx, r)
+			}
+		}
+	}
+
+	// Event bus (Redis optional)
+	var b bus.Bus
+	if redisURL != "" {
+		if rb, err := bus.NewRedis(ctx, redisURL); err == nil {
+			b = rb
+			log.Printf("[server] redis fan-out enabled at %s", redisURL)
+		} else {
+			log.Printf("[server] redis unavailable (%v) — using in-memory bus", err)
+		}
+	}
+	if b == nil {
+		b = bus.NewMemory()
+		log.Printf("[server] using in-memory event bus")
+	}
+	defer b.Close()
+
+	// Live producer
+	sensors, err := st.Sensors(ctx)
+	if err != nil {
+		log.Fatalf("[server] sensors: %v", err)
+	}
+	book := engine.NewIpBook()
+	factory := &engine.Factory{
+		Sensors: sensors, Book: book,
+		Ctx:           engine.DefaultGenCtx(book, engine.NewRng(seed ^ 0x51ED)),
+		NextSessionID: st.NextSessionID,
+	}
+	hub := ws.NewHub()
+	prod := producer.New(st, b, factory, seed)
+	prod.Run(ctx)
+
+	// Relay bus → WebSocket clients
+	go func() {
+		sub := b.Subscribe(ctx)
+		for msg := range sub {
+			hub.Broadcast(msg)
+		}
+	}()
+
+	handler := api.New(st, hub)
+	addr := ":" + port
+	log.Printf("[server] listening on http://localhost:%s", addr)
+	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	if err := srv.ListenAndServe(); err != nil {
+		log.Fatalf("[server] %v", err)
+	}
+}
