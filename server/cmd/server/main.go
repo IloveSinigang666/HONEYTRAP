@@ -11,6 +11,7 @@ import (
 	"honeypot/internal/api"
 	"honeypot/internal/auth"
 	"honeypot/internal/bus"
+	"honeypot/internal/dotenv"
 	"honeypot/internal/engine"
 	"honeypot/internal/enrich"
 	"honeypot/internal/ingest"
@@ -124,6 +125,7 @@ func housekeepingLoop(ctx context.Context, st *store.Store, initialDays int64, m
 }
 
 func main() {
+	dotenv.Load()
 	port := env("PORT", "8088")
 	dsn := env("DATABASE_URL", "postgres://honeypot:honeypot@localhost:5437/honeypot?sslmode=disable")
 	redisURL := os.Getenv("REDIS_URL")

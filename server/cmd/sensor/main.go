@@ -15,10 +15,12 @@ import (
 	"syscall"
 	"time"
 
+	"honeypot/internal/dotenv"
 	"honeypot/internal/sensor"
 )
 
 func main() {
+	dotenv.Load()
 	cfg, err := sensor.ParseFlags(os.Args[1:])
 	if err != nil {
 		log.Fatalf("[sensor] config: %v", err)
