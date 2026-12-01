@@ -12,6 +12,7 @@ import (
 	"honeypot/internal/auth"
 	"honeypot/internal/bus"
 	"honeypot/internal/engine"
+	"honeypot/internal/enrich"
 	"honeypot/internal/ingest"
 	"honeypot/internal/producer"
 	"honeypot/internal/store"
@@ -27,7 +28,7 @@ func env(key, def string) string {
 
 // housekeepingLoop enforces the retention window and refreshes source
 // enrichment on a slow cadence, recording deletions in the audit trail.
-func housekeepingLoop(ctx context.Context, st *store.Store, initialDays int64) {
+func housekeepingLoop(ctx context.Context, st *store.Store, initialDays int64, maxmind *enrich.MaxMind) {
 	days := initialDays
 	runRetention := func() {
 		settings, err := st.Settings(ctx)
@@ -48,6 +49,35 @@ func housekeepingLoop(ctx context.Context, st *store.Store, initialDays int64) {
 	runEnrichment := func() {
 		if n, err := st.EnrichSources(ctx); err == nil && n > 0 {
 			log.Printf("[housekeeping] enriched %d source record(s)", n)
+		}
+		// MaxMind geo/ASN enrichment for public sources
+		if maxmind != nil {
+			if err := maxmind.EnsureDatabase(ctx); err != nil {
+				log.Printf("[housekeeping] maxmind: %v", err)
+				_ = st.SetIntegrationSync(ctx, "maxmind", false)
+				return
+			}
+			_ = st.SetIntegrationSync(ctx, "maxmind", true)
+			ips, err := st.UnenrichedPublicSources(ctx, 5000)
+			if err != nil {
+				log.Printf("[housekeeping] source query: %v", err)
+				return
+			}
+			updates := make([]store.GeoUpdate, 0, len(ips))
+			for _, ip := range ips {
+				if result, ok := maxmind.Lookup(ip); ok {
+					updates = append(updates, store.GeoUpdate{
+						IP: ip, Country: result.Country, CountryCode: result.CountryCode,
+						City: result.City, Latitude: result.Latitude, Longitude: result.Longitude,
+						ASN: result.ASN, ISP: result.ISP,
+					})
+				}
+			}
+			if len(updates) > 0 {
+				if n, err := st.ApplyGeoUpdates(ctx, updates); err == nil && n > 0 {
+					log.Printf("[housekeeping] maxmind: enriched %d source(s) with geo/ASN", n)
+				}
+			}
 		}
 	}
 	runRetention()
@@ -172,7 +202,14 @@ func main() {
 
 	// Housekeeping: retention enforcement + source enrichment
 	retentionDays := st.CurrentRetentionDays(ctx)
-	go housekeepingLoop(ctx, st, retentionDays)
+	var maxmind *enrich.MaxMind
+	if key := os.Getenv("MAXMIND_LICENSE_KEY"); key != "" {
+		maxmind = enrich.NewMaxMind(key, env("MAXMIND_DB_DIR", "data/maxmind"))
+		log.Printf("[server] MaxMind GeoLite2 enrichment enabled")
+	} else {
+		log.Printf("[server] MAXMIND_LICENSE_KEY not set — geo enrichment uses heuristic classification only")
+	}
+	go housekeepingLoop(ctx, st, retentionDays, maxmind)
 
 	// Background housekeeping: flag silent live sensors as offline
 	go func() {

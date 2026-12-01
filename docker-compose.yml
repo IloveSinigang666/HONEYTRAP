@@ -38,6 +38,10 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-change-me-in-production}
       AUTH_USER: ${AUTH_USER:-admin}
       AUTH_PASSWORD: ${AUTH_PASSWORD:-honeypot-dev}
+      MAXMIND_LICENSE_KEY: ${MAXMIND_LICENSE_KEY:-}
+      MAXMIND_DB_DIR: /data/maxmind
+    volumes:
+      - maxmind-data:/data/maxmind
     ports:
       - "8088:8088"
     depends_on:
@@ -62,3 +66,4 @@ services:
 
 volumes:
   pgdata:
+  maxmind-data:

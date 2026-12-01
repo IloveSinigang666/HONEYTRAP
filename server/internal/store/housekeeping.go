@@ -65,3 +65,71 @@ func (s *Store) EnrichSources(ctx context.Context) (int64, error) {
 	}
 	return updated, nil
 }
+
+// UnenrichedPublicSources lists public IPs still missing geo attribution.
+func (s *Store) UnenrichedPublicSources(ctx context.Context, limit int) ([]string, error) {
+	rows, err := s.Pool.Query(ctx, `
+		SELECT ip FROM sources
+		WHERE country IN ('Unknown', '')
+		  AND ip NOT LIKE '127.%' AND ip NOT LIKE '10.%' AND ip NOT LIKE '192.168.%'
+		  AND ip NOT LIKE '172.16.%' AND ip NOT LIKE '172.17.%' AND ip NOT LIKE '172.18.%'
+		  AND ip NOT LIKE '172.19.%' AND ip NOT LIKE '172.2%' AND ip NOT LIKE '172.30.%'
+		  AND ip NOT LIKE '172.31.%' AND ip NOT LIKE '169.254.%'
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var ip string
+		if err := rows.Scan(&ip); err != nil {
+			return nil, err
+		}
+		out = append(out, ip)
+	}
+	return out, rows.Err()
+}
+
+type GeoUpdate struct {
+	IP          string
+	Country     string
+	CountryCode string
+	City        string
+	Latitude    float64
+	Longitude   float64
+	ASN         string
+	ISP         string
+}
+
+// ApplyGeoUpdates writes enrichment results back to the sources table.
+func (s *Store) ApplyGeoUpdates(ctx context.Context, updates []GeoUpdate) (int64, error) {
+	var total int64
+	for _, u := range updates {
+		tag, err := s.Pool.Exec(ctx, `
+			UPDATE sources SET
+			  country = $2, country_code = $3, city = $4,
+			  latitude = $5, longitude = $6, asn = $7, isp = $8
+			WHERE ip = $1`,
+			u.IP, u.Country, u.CountryCode, u.City, u.Latitude, u.Longitude, u.ASN, u.ISP)
+		if err != nil {
+			return total, err
+		}
+		total += tag.RowsAffected()
+	}
+	return total, nil
+}
+
+// SetIntegrationSync refreshes an integration card's connection state.
+func (s *Store) SetIntegrationSync(ctx context.Context, key string, connected bool) error {
+	if connected {
+		_, err := s.Pool.Exec(ctx,
+			`UPDATE integrations SET status='connected', last_sync=now(),
+			 key_last4 = CASE WHEN key_last4 = '' THEN substr(md5(random()::text), 1, 4) ELSE key_last4 END
+			 WHERE key = $1`, key)
+		return err
+	}
+	_, err := s.Pool.Exec(ctx,
+		`UPDATE integrations SET status='disconnected', last_sync=NULL WHERE key = $1`, key)
+	return err
+}

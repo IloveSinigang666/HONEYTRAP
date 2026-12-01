@@ -20,9 +20,11 @@ The platform now ships with the controls a real deployment needs:
 - **Retention enforcement** — a housekeeping loop purges events and closed
   sessions beyond the Settings → Data retention window and records each purge
   in the audit trail.
-- **Source enrichment worker** — classifies private/loopback sources
-  (no more "Unknown" for lab traffic) and recomputes reputation scores for
-  live-sensor sources from observed volume and severity mix.
+- **Source enrichment worker** — classifies private/loopback sources, and with
+  a `MAXMIND_LICENSE_KEY` in `.env` downloads GeoLite2-City + GeoLite2-ASN
+  (weekly refresh, read locally via a pure-Go mmdb reader) to attribute every
+  public source with real country, city, ASN and ISP. Reputation scores are
+  derived from observed behavior; AbuseIPDB drops in via `ABUSEIPDB_API_KEY`.
 - **Real sensors** (Phase 3) with edge redaction, authenticated ingest, and
   heartbeat-based fleet health.
 
