@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { SecurityEvent, StreamMessage } from '@honeypot/shared';
+import { session } from '@/lib/session';
 
 export type LiveStatus = 'connecting' | 'open' | 'closed';
 
@@ -26,8 +27,10 @@ class LiveBus {
   private connect(): void {
     this.setStatus('connecting');
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const token = session.token();
+    const authQuery = token ? `?token=${encodeURIComponent(token)}` : '';
     try {
-      const ws = new WebSocket(`${proto}://${location.host}/stream`);
+      const ws = new WebSocket(`${proto}://${location.host}/stream${authQuery}`);
       this.ws = ws;
       ws.onopen = () => {
         this.retry = 0;

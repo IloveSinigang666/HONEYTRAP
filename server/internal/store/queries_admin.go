@@ -450,6 +450,13 @@ func (s *Store) AuditLogs(ctx context.Context, q string, page, pageSize int64) (
 	return out, total, rows.Err()
 }
 
+// CurrentRetentionDays reads just the retention window (used at boot).
+func (s *Store) CurrentRetentionDays(ctx context.Context) int64 {
+	var days int64 = 30
+	_ = s.Pool.QueryRow(ctx, `SELECT (data->>'retentionDays')::bigint FROM settings WHERE id = 1`).Scan(&days)
+	return days
+}
+
 func (s *Store) Settings(ctx context.Context) (model.Settings, error) {
 	var out model.Settings
 	var data []byte

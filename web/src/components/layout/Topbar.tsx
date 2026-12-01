@@ -5,6 +5,7 @@ import type { NotificationItem, SecurityEvent } from '@honeypot/shared';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { RangePicker } from '@/components/RangePicker';
 import { liveBus, type LiveStatus } from '@/lib/live';
+import { session } from '@/lib/session';
 import { PAGE_TITLES, SEVERITY_META } from '@/lib/constants';
 import { useNotifications, useSensors } from '@/api/hooks';
 import { timeAgo } from '@/lib/format';
@@ -49,15 +50,20 @@ export function Topbar({ onOpenSearch }: { onOpenSearch: () => void }) {
         <HealthIndicator health={health} offline={offline} degraded={degraded} />
         <NotificationBell items={notifications ?? []} />
         <div className="mx-1 hidden h-6 w-px bg-line lg:block" />
-        <Link
-          to="/admin/settings"
+        <button
+          onClick={signOut}
           className="hidden h-9 items-center rounded-lg px-3 text-[13px] font-medium text-ink-muted transition-colors hover:bg-neutral-soft hover:text-ink lg:flex"
         >
-          Docs
-        </Link>
+          Sign out
+        </button>
       </div>
     </header>
   );
+}
+
+function signOut(): void {
+  session.clear();
+  window.location.href = '/login';
 }
 
 function HealthIndicator({ health, offline, degraded }: { health: 'ok' | 'degraded' | 'down'; offline: number; degraded: number }) {

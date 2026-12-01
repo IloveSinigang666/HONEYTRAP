@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppFrame } from '@/components/layout/AppFrame';
 import { RangeProvider } from '@/lib/range';
 import { ToastProvider } from '@/lib/toast';
+import { session } from '@/lib/session';
+import LoginPage from '@/features/auth/LoginPage';
 import OverviewPage from '@/features/overview/OverviewPage';
 import HoneypotsPage from '@/features/honeypots/HoneypotsPage';
 import LiveActivityPage from '@/features/live/LiveActivityPage';
@@ -26,6 +28,11 @@ const queryClient = new QueryClient({
   },
 });
 
+function RequireAuth({ children }: { children: React.ReactElement }) {
+  if (!session.valid()) return <LoginPage />;
+  return children;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -33,7 +40,8 @@ export default function App() {
         <RangeProvider>
           <BrowserRouter>
             <Routes>
-              <Route element={<AppFrame />}>
+              <Route path="/login" element={session.valid() ? <Navigate to="/" replace /> : <LoginPage />} />
+              <Route element={<RequireAuth><AppFrame /></RequireAuth>}>
                 <Route path="/" element={<OverviewPage />} />
                 <Route path="/honeypots" element={<HoneypotsPage />} />
                 <Route path="/live" element={<LiveActivityPage />} />

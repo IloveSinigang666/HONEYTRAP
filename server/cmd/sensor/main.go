@@ -41,6 +41,7 @@ func main() {
 			ID:       fmt.Sprintf("live-%s-01", proto),
 			Name:     fmt.Sprintf("%s-%s", cfg.Name, proto),
 			Protocol: proto,
+			Bind:     fmt.Sprintf("%s:%d", cfg.Host, port),
 			Banner:   banner,
 			OS:       osFP,
 		}

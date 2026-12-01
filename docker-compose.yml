@@ -35,6 +35,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       PORT: "8088"
       INGEST_TOKEN: ${INGEST_TOKEN:-dev-ingest-token}
+      AUTH_SECRET: ${AUTH_SECRET:-change-me-in-production}
+      AUTH_USER: ${AUTH_USER:-admin}
+      AUTH_PASSWORD: ${AUTH_PASSWORD:-honeypot-dev}
     ports:
       - "8088:8088"
     depends_on:

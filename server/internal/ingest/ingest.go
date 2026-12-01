@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"honeypot/internal/bus"
@@ -48,12 +49,14 @@ type Batch struct {
 }
 
 type Processor struct {
-	st  *store.Store
-	bus bus.Bus
+	st       *store.Store
+	bus      bus.Bus
+	mu       sync.Mutex
+	lastBind map[string]string // sensor id -> last reported bind (log only changes)
 }
 
 func New(st *store.Store, b bus.Bus) *Processor {
-	return &Processor{st: st, bus: b}
+	return &Processor{st: st, bus: b, lastBind: map[string]string{}}
 }
 
 var validProtocols = map[string]bool{"ssh": true, "http": true, "ftp": true, "mysql": true}
@@ -131,7 +134,13 @@ func (p *Processor) Heartbeat(ctx context.Context, info SensorInfo) error {
 	if err := p.st.EnsureSensor(ctx, info.ID, info.Name, info.Protocol, info.Segment, info.Bind, info.Version, info.Banner, info.OsFingerprint); err != nil {
 		return err
 	}
-	log.Printf("[ingest] sensor %s (%s) online at %s", info.ID, info.Protocol, info.Bind)
+	p.mu.Lock()
+	changed := p.lastBind[info.ID] != info.Bind
+	p.lastBind[info.ID] = info.Bind
+	p.mu.Unlock()
+	if changed {
+		log.Printf("[ingest] sensor %s (%s) online at %s", info.ID, info.Protocol, info.Bind)
+	}
 	return nil
 }
 

@@ -1,15 +1,19 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { ChevronsLeft, ChevronsRight, Database } from 'lucide-react';
 import { NAV_GROUPS } from '@/components/layout/nav';
 import { useSettings } from '@/api/hooks';
 import { ProgressBar } from '@/components/ui/Progress';
 import { Dropdown, MenuDivider, MenuItem } from '@/components/ui/Dropdown';
 import { useToast } from '@/lib/toast';
+import { session } from '@/lib/session';
 import { clampPercent } from '@/lib/num';
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { data: settings } = useSettings();
   const { toast } = useToast();
+  const navigate = useNavigate();
+  const username = session.username() || 'analyst';
+  const initials = username.slice(0, 2).toUpperCase();
   const usedPct = settings ? clampPercent((settings.retentionUsedGb / Math.max(1, settings.retentionTotalGb)) * 100) : 0;
 
   return (
@@ -110,12 +114,12 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               }`}
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-500 text-xs font-semibold text-white">
-                AR
+                {initials}
               </span>
               {!collapsed && (
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-white/90">A. Reyes</span>
-                  <span className="block truncate text-[11px] text-white/40">Lead analyst</span>
+                  <span className="block truncate text-[13px] font-medium text-white/90">{username}</span>
+                  <span className="block truncate text-[11px] text-white/40">{session.role() || 'analyst'}</span>
                 </span>
               )}
             </button>
@@ -124,17 +128,17 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           {(close) => (
             <>
               <div className="px-3 py-2">
-                <p className="text-[13px] font-medium text-ink">A. Reyes</p>
-                <p className="text-xs text-ink-muted">a.reyes@soc.honeynet.lab</p>
+                <p className="text-[13px] font-medium text-ink">{username}</p>
+                <p className="text-xs text-ink-muted">{session.role() || 'analyst'} · session authenticated</p>
               </div>
               <MenuDivider />
               <MenuItem
                 onClick={() => {
                   close();
-                  toast('Profile management is provided by SSO in production.');
+                  navigate('/admin/settings');
                 }}
               >
-                Account preferences
+                Account settings
               </MenuItem>
               <MenuItem onClick={close}>Signed-in sessions</MenuItem>
               <MenuDivider />
@@ -142,7 +146,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
                 danger
                 onClick={() => {
                   close();
-                  toast('Sign-out is handled by the identity provider in production.');
+                  session.clear();
+                  navigate('/login', { replace: true });
                 }}
               >
                 Sign out

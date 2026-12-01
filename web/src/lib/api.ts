@@ -1,4 +1,6 @@
-/** Typed fetch client for the mock API (same contract as the future Go backend). */
+/** Typed fetch client — attaches the session token and handles 401s. */
+
+import { session } from '@/lib/session';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -7,8 +9,25 @@ export class ApiError extends Error {
   }
 }
 
-async function handle<T>(res: Response): Promise<T> {
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extra };
+  const token = session.token();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+function handleUnauthorized(status: number, path: string): void {
+  if (status === 401 && !path.startsWith('/api/auth/')) {
+    session.clear();
+    if (!window.location.pathname.startsWith('/login')) {
+      window.location.href = '/login';
+    }
+  }
+}
+
+async function handle<T>(res: Response, path: string): Promise<T> {
   if (!res.ok) {
+    handleUnauthorized(res.status, path);
     let detail = res.statusText;
     try {
       const body = await res.json();
@@ -23,10 +42,10 @@ async function handle<T>(res: Response): Promise<T> {
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
     ...init,
+    headers: authHeaders(init?.headers as Record<string, string> | undefined),
   });
-  return handle<T>(res);
+  return handle<T>(res, path);
 }
 
 export function apiGet<T>(path: string): Promise<T> {
@@ -51,7 +70,8 @@ export function qs(params: Record<string, string | number | undefined | null>): 
 }
 
 export async function downloadFile(path: string, filename: string): Promise<void> {
-  const res = await fetch(path);
+  const res = await fetch(path, { headers: authHeaders() });
+  if (res.status === 401) handleUnauthorized(401, path);
   if (!res.ok) throw new ApiError(res.status, res.statusText);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

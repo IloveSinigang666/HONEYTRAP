@@ -9,13 +9,22 @@ everything through a real-time analyst dashboard.
 > The platform never executes captured commands or payloads — all interaction
 > data is treated as untrusted and sanitized before storage and rendering.
 
-## Status: Phase 3 — Real sensors
+## Status: Phase 4 — Production hardening
 
-Real Go honeypot sensors now join the synthetic fleet: they listen on genuine
-protocol implementations, capture live interactions, redact credentials at the
-edge, and report to the manager's token-authenticated ingest API. Everything a
-sensor captures shows up in the same dashboard — sessions, timelines, ATT&CK
-mapping, live feed — next to the synthetic telemetry.
+The platform now ships with the controls a real deployment needs:
+
+- **Dashboard authentication** — bcrypt-hashed users in PostgreSQL, HMAC-signed
+  12-hour session tokens, login rate limiting (10/min per IP), 401 handling and
+  a login screen. Bootstrap account: `AUTH_USER` / `AUTH_PASSWORD`
+  (default `admin` / `honeypot-dev` — change via env).
+- **Retention enforcement** — a housekeeping loop purges events and closed
+  sessions beyond the Settings → Data retention window and records each purge
+  in the audit trail.
+- **Source enrichment worker** — classifies private/loopback sources
+  (no more "Unknown" for lab traffic) and recomputes reputation scores for
+  live-sensor sources from observed volume and severity mix.
+- **Real sensors** (Phase 3) with edge redaction, authenticated ingest, and
+  heartbeat-based fleet health.
 
 | Component      | Stack                                                        |
 | -------------- | ------------------------------------------------------------ |
@@ -129,8 +138,9 @@ npm run server     # run the Go server alone (needs compose:up first)
 - ~~**Phase 1** — Interactive frontend prototype on synthetic telemetry~~ ✅
 - ~~**Phase 2** — Go backend: PostgreSQL persistence, live producer, Redis-ready fan-out~~ ✅
 - ~~**Phase 3** — Real sensors: SSH/HTTP/FTP/MySQL listeners with ingest-side redaction~~ ✅
-- **Phase 4** — Production hardening: RBAC, retention enforcement, live IP
-  reputation feeds, enrichment workers, per-sensor geo enrichment.
+- ~~**Phase 4** — Hardening: auth, retention enforcement, enrichment workers, rate limiting~~ ✅
+- **Next** — MaxMind/AbuseIPDB enrichment wiring, RBAC roles per page, SSO,
+  Kubernetes manifests, dashboard code-splitting and test coverage.
 
 ## Map data
 

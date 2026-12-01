@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"honeypot/internal/api"
+	"honeypot/internal/auth"
 	"honeypot/internal/bus"
 	"honeypot/internal/engine"
 	"honeypot/internal/ingest"
@@ -22,6 +23,49 @@ func env(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// housekeepingLoop enforces the retention window and refreshes source
+// enrichment on a slow cadence, recording deletions in the audit trail.
+func housekeepingLoop(ctx context.Context, st *store.Store, initialDays int64) {
+	days := initialDays
+	runRetention := func() {
+		settings, err := st.Settings(ctx)
+		if err == nil {
+			days = settings.RetentionDays
+		}
+		events, sessions, err := st.EnforceRetention(ctx, days)
+		if err != nil {
+			log.Printf("[housekeeping] retention error: %v", err)
+			return
+		}
+		if events > 0 || sessions > 0 {
+			st.InsertAudit(ctx, "system", "retention.enforced", "settings",
+				"purged "+strconv.FormatInt(events, 10)+" events and "+strconv.FormatInt(sessions, 10)+" sessions beyond the "+strconv.FormatInt(days, 10)+"-day window")
+			log.Printf("[housekeeping] retention: purged %d events, %d sessions (window: %dd)", events, sessions, days)
+		}
+	}
+	runEnrichment := func() {
+		if n, err := st.EnrichSources(ctx); err == nil && n > 0 {
+			log.Printf("[housekeeping] enriched %d source record(s)", n)
+		}
+	}
+	runRetention()
+	runEnrichment()
+	retentionTicker := time.NewTicker(10 * time.Minute)
+	enrichTicker := time.NewTicker(5 * time.Minute)
+	defer retentionTicker.Stop()
+	defer enrichTicker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-retentionTicker.C:
+			runRetention()
+		case <-enrichTicker.C:
+			runEnrichment()
+		}
+	}
 }
 
 func main() {
@@ -115,6 +159,21 @@ func main() {
 	ingestToken := env("INGEST_TOKEN", "dev-ingest-token")
 	ing := ingest.New(st, b)
 
+	// Dashboard authentication
+	authSvc := auth.NewService(st.Pool, os.Getenv("AUTH_SECRET"))
+	if err := authSvc.EnsureSchema(ctx); err != nil {
+		log.Fatalf("[server] users schema: %v", err)
+	}
+	bootstrapUser := env("AUTH_USER", "admin")
+	bootstrapPass := env("AUTH_PASSWORD", "honeypot-dev")
+	if err := authSvc.EnsureDefaultUser(ctx, bootstrapUser, bootstrapPass); err != nil {
+		log.Fatalf("[server] bootstrap user: %v", err)
+	}
+
+	// Housekeeping: retention enforcement + source enrichment
+	retentionDays := st.CurrentRetentionDays(ctx)
+	go housekeepingLoop(ctx, st, retentionDays)
+
 	// Background housekeeping: flag silent live sensors as offline
 	go func() {
 		ticker := time.NewTicker(time.Minute)
@@ -134,8 +193,9 @@ func main() {
 		}
 	}()
 
-	handler := api.New(st, hub, ing, ingestToken)
+	handler := api.New(st, hub, ing, ingestToken, authSvc)
 	log.Printf("[server] ingest endpoint active (token: %s…)", ingestToken[:4])
+	log.Printf("[server] dashboard auth enabled — bootstrap user %q", bootstrapUser)
 	addr := ":" + port
 	log.Printf("[server] listening on http://localhost:%s", addr)
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}

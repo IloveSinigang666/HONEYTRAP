@@ -251,7 +251,7 @@ func (s *Server) handleSettingsPatch(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	s.st.InsertAudit(r.Context(), "A. Reyes", "settings.updated", "settings", "settings updated via dashboard")
+	s.st.InsertAudit(r.Context(), Actor(r), "settings.updated", "settings", "settings updated via dashboard")
 	writeJSON(w, 200, settings)
 }
 
@@ -281,7 +281,7 @@ func (s *Server) handleIntegrationPatch(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 500, err.Error())
 		return
 	}
-	s.st.InsertAudit(r.Context(), "A. Reyes", "integration.updated", integ.Name, "integration "+body.Status)
+	s.st.InsertAudit(r.Context(), Actor(r), "integration.updated", integ.Name, "integration "+body.Status)
 	writeJSON(w, 200, integ)
 }
 
