@@ -34,6 +34,7 @@ services:
       DATABASE_URL: postgres://honeypot:honeypot@db:5432/honeypot?sslmode=disable
       REDIS_URL: redis://redis:6379/0
       PORT: "8088"
+      INGEST_TOKEN: ${INGEST_TOKEN:-dev-ingest-token}
     ports:
       - "8088:8088"
     depends_on:
@@ -41,6 +42,20 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  # Optional live sensors — start with: docker compose --profile sensors up
+  sensor:
+    build: ./server
+    container_name: honeypot-sensor
+    profiles: ["sensors"]
+    command: ["/bin/sensor", "-manager", "http://server:8088", "-token", "${INGEST_TOKEN:-dev-ingest-token}", "-host", "0.0.0.0", "-id", "live-sensor-01", "-name", "lab-sensor"]
+    ports:
+      - "2222:2222"
+      - "8081:8081"
+      - "2121:2121"
+      - "3336:3336"
+    depends_on:
+      - server
 
 volumes:
   pgdata:

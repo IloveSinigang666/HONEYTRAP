@@ -11,6 +11,7 @@ import (
 	"honeypot/internal/api"
 	"honeypot/internal/bus"
 	"honeypot/internal/engine"
+	"honeypot/internal/ingest"
 	"honeypot/internal/producer"
 	"honeypot/internal/store"
 	"honeypot/internal/ws"
@@ -110,6 +111,21 @@ func main() {
 	prod := producer.New(st, b, factory, seed)
 	prod.Run(ctx)
 
+	// Real-sensor ingest (token-protected)
+	ingestToken := env("INGEST_TOKEN", "dev-ingest-token")
+	ing := ingest.New(st, b)
+
+	// Background housekeeping: flag silent live sensors as offline
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			if n, err := st.MarkStaleSensors(ctx); err == nil && n > 0 {
+				log.Printf("[server] marked %d live sensor(s) offline (heartbeat timeout)", n)
+			}
+		}
+	}()
+
 	// Relay bus → WebSocket clients
 	go func() {
 		sub := b.Subscribe(ctx)
@@ -118,7 +134,8 @@ func main() {
 		}
 	}()
 
-	handler := api.New(st, hub)
+	handler := api.New(st, hub, ing, ingestToken)
+	log.Printf("[server] ingest endpoint active (token: %s…)", ingestToken[:4])
 	addr := ":" + port
 	log.Printf("[server] listening on http://localhost:%s", addr)
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}

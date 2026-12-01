@@ -11,18 +11,21 @@ import (
 	"time"
 
 	"honeypot/internal/engine"
+	"honeypot/internal/ingest"
 	"honeypot/internal/model"
 	"honeypot/internal/store"
 	"honeypot/internal/ws"
 )
 
 type Server struct {
-	st  *store.Store
-	hub *ws.Hub
+	st          *store.Store
+	hub         *ws.Hub
+	ingest      *ingest.Processor
+	ingestToken string
 }
 
-func New(st *store.Store, hub *ws.Hub) http.Handler {
-	s := &Server{st: st, hub: hub}
+func New(st *store.Store, hub *ws.Hub, ing *ingest.Processor, ingestToken string) http.Handler {
+	s := &Server{st: st, hub: hub, ingest: ing, ingestToken: ingestToken}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -59,6 +62,8 @@ func New(st *store.Store, hub *ws.Hub) http.Handler {
 	mux.HandleFunc("GET /api/notifications", s.handleNotifications)
 	mux.HandleFunc("GET /api/stream/backlog", s.handleBacklog)
 	mux.HandleFunc("GET /stream", s.handleStream)
+	mux.Handle("POST /api/ingest/heartbeat", s.ingestAuth(http.HandlerFunc(s.handleIngestHeartbeat)))
+	mux.Handle("POST /api/ingest/events", s.ingestAuth(http.HandlerFunc(s.handleIngestEvents)))
 
 	return logMiddleware(cors(mux))
 }

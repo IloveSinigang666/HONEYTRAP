@@ -9,15 +9,19 @@ everything through a real-time analyst dashboard.
 > The platform never executes captured commands or payloads — all interaction
 > data is treated as untrusted and sanitized before storage and rendering.
 
-## Status: Phase 2 — Go backend on PostgreSQL
+## Status: Phase 3 — Real sensors
 
-Two interchangeable backends implement the **same REST + WebSocket contract**
-(the dashboard works against either, switchable with one env var):
+Real Go honeypot sensors now join the synthetic fleet: they listen on genuine
+protocol implementations, capture live interactions, redact credentials at the
+edge, and report to the manager's token-authenticated ingest API. Everything a
+sensor captures shows up in the same dashboard — sessions, timelines, ATT&CK
+mapping, live feed — next to the synthetic telemetry.
 
 | Component      | Stack                                                        |
 | -------------- | ------------------------------------------------------------ |
 | `web/`         | React 18, TypeScript, Vite, Tailwind CSS, TanStack Query/Table, Recharts, Lucide |
-| `server/`      | **Go 1.27**: stdlib HTTP API, pgx/PostgreSQL, gorilla WebSocket, optional Redis fan-out, live telemetry producer |
+| `server/`      | **Go 1.27**: stdlib HTTP API, pgx/PostgreSQL, gorilla WebSocket, ingest API, live producer, optional Redis fan-out |
+| `server/cmd/sensor` | Deployable sensor: real SSH (x/crypto), HTTP, FTP and MySQL listeners |
 | `api-mock/`    | Node 20, TypeScript, Express, `ws` — the Phase 1 mock, kept for zero-dependency demos |
 | `packages/shared/` | Shared TypeScript domain types (single source of truth)  |
 
@@ -57,6 +61,36 @@ Full containerized deployment (server + db + redis):
 docker compose up --build
 ```
 
+### Running a real sensor
+
+```bash
+cd server
+go run ./cmd/sensor -manager http://localhost:8088 -token dev-ingest-token \
+  -host 127.0.0.1 -id live-sensor-01 -name lab-sensor
+```
+
+- Binds SSH :2222, HTTP :8081, FTP :2121, MySQL :3336 (flags to change/disable)
+- **Binds 127.0.0.1 by default.** `-host 0.0.0.0` is allowed but loudly warned —
+  sensors belong on isolated lab networks only
+- Passwords and auth blobs are redacted inside the sensor process; the manager
+  re-redacts defensively on ingest (sensors are treated as untrusted)
+- Captured commands/queries are stored as inert evidence, never executed
+- Sensors auto-register via heartbeat and appear on the Honeypots page;
+  silence for 5 minutes marks them offline
+- Or containerized: `docker compose --profile sensors up`
+
+Ingest API (for custom sensors):
+
+```
+POST /api/ingest/heartbeat   { sensor: { id, name, protocol, bind, banner } }
+POST /api/ingest/events      { sensor: {...}, items: [ {kind: "session-start"|"event"|"session-end", ...} ] }
+Authorization: Bearer <INGEST_TOKEN>
+```
+
+The manager maps event types to MITRE ATT&CK techniques and severities on
+ingest (e.g. `auth.failure` → T1110, `sqli.attempt` → T1190) and folds session
+severity/risk as events arrive.
+
 Other scripts:
 
 ```bash
@@ -94,10 +128,9 @@ npm run server     # run the Go server alone (needs compose:up first)
 
 - ~~**Phase 1** — Interactive frontend prototype on synthetic telemetry~~ ✅
 - ~~**Phase 2** — Go backend: PostgreSQL persistence, live producer, Redis-ready fan-out~~ ✅
-- **Phase 3** — Real sensors for the isolated lab (SSH/HTTP/FTP/MySQL listeners)
-  with ingest-side sanitization and redaction.
+- ~~**Phase 3** — Real sensors: SSH/HTTP/FTP/MySQL listeners with ingest-side redaction~~ ✅
 - **Phase 4** — Production hardening: RBAC, retention enforcement, live IP
-  reputation feeds, enrichment workers.
+  reputation feeds, enrichment workers, per-sensor geo enrichment.
 
 ## Map data
 
