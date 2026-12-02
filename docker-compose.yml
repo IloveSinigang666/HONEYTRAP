@@ -59,7 +59,7 @@ services:
     command: ["/bin/sensor", "-manager", "http://server:8088", "-token", "${INGEST_TOKEN:-dev-ingest-token}", "-host", "0.0.0.0", "-id", "live-sensor-01", "-name", "lab-sensor"]
     ports:
       - "2222:2222"
-      - "8081:8081"
+      - "8082:8082"
       - "2121:2121"
       - "3336:3336"
     depends_on:

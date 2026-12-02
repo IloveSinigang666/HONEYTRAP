@@ -11,5 +11,5 @@ RUN adduser -D -u 10001 app
 USER app
 COPY --from=build /bin/server /bin/server
 COPY --from=build /bin/sensor /bin/sensor
-EXPOSE 8088 2222 8081 2121 3336
+EXPOSE 8088 2222 8082 2121 3336
 ENTRYPOINT ["/bin/server"]

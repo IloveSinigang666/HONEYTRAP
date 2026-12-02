@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "concurrently -n api,web -c magenta,cyan \"npm run dev -w api-mock\" \"npm run dev -w web\"",
-    "dev:go": "npm run compose:up && concurrently -n go,web -c green,cyan \"cross-env API_TARGET=http://localhost:8088 WS_TARGET=ws://localhost:8088 npm run dev -w web\" \"go run -C server ./cmd/server\"",
+    "dev:go": "npm run compose:up && concurrently -n go,web -c green,cyan \"go run -C server ./cmd/server\" \"cross-env API_TARGET=http://localhost:8088 WS_TARGET=ws://localhost:8088 npm run dev -w web\"",
     "server": "go run -C server ./cmd/server",
     "compose:up": "docker compose up -d db redis",
     "compose:down": "docker compose down",
@@ -19,10 +19,7 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
-    "cross-env": "^7.0.3"
-  },
-  "devDependencies": {
-    "concurrently": "^9.1.0"
+    "cross-env": "^10.1.0"
   },
   "engines": {
     "node": ">=20"

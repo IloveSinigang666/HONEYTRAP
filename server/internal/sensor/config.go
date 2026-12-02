@@ -36,7 +36,7 @@ func ParseFlags(args []string) (*Config, error) {
 	fs.StringVar(&cfg.Name, "name", "lab-sensor-01", "display name")
 	fs.StringVar(&cfg.Host, "host", "127.0.0.1", "bind address (use 0.0.0.0 only in an isolated lab)")
 	fs.IntVar(&cfg.SSHPort, "ssh-port", 2222, "SSH listener port (0 = disabled)")
-	fs.IntVar(&cfg.HTTPPort, "http-port", 8081, "HTTP listener port (0 = disabled)")
+	fs.IntVar(&cfg.HTTPPort, "http-port", 8082, "HTTP listener port (0 = disabled)")
 	fs.IntVar(&cfg.FTPPort, "ftp-port", 2121, "FTP listener port (0 = disabled)")
 	fs.IntVar(&cfg.MySQLPort, "mysql-port", 3336, "MySQL listener port (0 = disabled)")
 	if err := fs.Parse(args); err != nil {

@@ -83,7 +83,7 @@ go run ./cmd/sensor -manager http://localhost:8088 -token dev-ingest-token \
   -host 127.0.0.1 -id live-sensor-01 -name lab-sensor
 ```
 
-- Binds SSH :2222, HTTP :8081, FTP :2121, MySQL :3336 (flags to change/disable)
+- Binds SSH :2222, HTTP :8082, FTP :2121, MySQL :3336 (flags to change/disable)
 - **Binds 127.0.0.1 by default.** `-host 0.0.0.0` is allowed but loudly warned —
   sensors belong on isolated lab networks only
 - Passwords and auth blobs are redacted inside the sensor process; the manager
