@@ -45,8 +45,19 @@ func Connect(ctx context.Context, dsn string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("pgxpool: %w", err)
 	}
-	if err := pool.Ping(ctx); err != nil {
-		return nil, fmt.Errorf("ping: %w", err)
+	// Retry the ping so a freshly initialized database (initdb can take ~15s)
+	// doesn't crash the server on first boot.
+	deadline := time.Now().Add(45 * time.Second)
+	var lastErr error
+	for {
+		lastErr = pool.Ping(ctx)
+		if lastErr == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("ping: %w", lastErr)
+		}
+		time.Sleep(750 * time.Millisecond)
 	}
 	if _, err := pool.Exec(ctx, schemaSQL); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
