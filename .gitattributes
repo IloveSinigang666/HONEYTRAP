@@ -1,0 +1,26 @@
+# Default line endings and binary handling
+* text=auto eol=lf
+
+# Source & config
+*.go text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
+*.mod text eol=lf
+*.sum text eol=lf
+
+# Binaries (never expected in the repo, but guard anyway)
+*.exe binary
+*.mmdb binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.woff binary

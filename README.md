@@ -144,10 +144,34 @@ npm run server     # run the Go server alone (needs compose:up first)
 - ~~**Phase 2** — Go backend: PostgreSQL persistence, live producer, Redis-ready fan-out~~ ✅
 - ~~**Phase 3** — Real sensors: SSH/HTTP/FTP/MySQL listeners with ingest-side redaction~~ ✅
 - ~~**Phase 4** — Hardening: auth, retention enforcement, enrichment workers, rate limiting~~ ✅
-- **Next** — MaxMind/AbuseIPDB enrichment wiring, RBAC roles per page, SSO,
-  Kubernetes manifests, dashboard code-splitting and test coverage.
+- ~~**Enrichment** — MaxMind GeoLite2 geo/ASN + AbuseIPDB reputation wiring~~ ✅
+- **Next** — RBAC roles per page, SSO, Kubernetes manifests, dashboard
+  code-splitting and test coverage.
 
 ## Map data
 
 The geographic distribution map uses simplified country polygons derived from
 Natural Earth (public domain) via the `world.geo.json` dataset.
+
+## Third-party attributions
+
+- **MITRE ATT&CK®** — this project maps observed behavior to ATT&CK tactics and
+  techniques. ATT&CK is a registered trademark of The MITRE Corporation. The
+  technique catalog is a curated subset paraphrased for this project; ATT&CK
+  content is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  This project is not affiliated with or endorsed by MITRE.
+- **MaxMind GeoLite2** — geolocation/ASN databases are downloaded at runtime
+  using your own license key and are **not** redistributed with this project.
+  Use is governed by the [GeoLite2 EULA](https://www.maxmind.com/en/accounts/current/geoip2-license).
+- **AbuseIPDB** — reputation lookups use your own API key; use is governed by
+  the [AbuseIPDB Terms of Service](https://www.abuseipdb.com/terms).
+- **Natural Earth** — map polygons, public domain.
+
+## License & disclaimer
+
+Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE).
+
+This software is provided "as is", without warranty of any kind. It is a
+defensive security research tool: deploy sensors only on networks you own or
+are explicitly authorized to monitor, and never against systems you lack
+written permission to test. See [SECURITY.md](SECURITY.md) for the full policy.
