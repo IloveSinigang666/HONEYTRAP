@@ -2,7 +2,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"honeypot/internal/auth"
 	"honeypot/internal/engine"
 	"honeypot/internal/ingest"
 	"honeypot/internal/model"
@@ -24,28 +22,17 @@ type Server struct {
 	hub         *ws.Hub
 	ingest      *ingest.Processor
 	ingestToken string
-	auth        *auth.Service
-	loginLimiter *auth.RateLimiter
 }
 
-type ctxKey string
-
-const userKey ctxKey = "user"
-
-// Actor returns the authenticated username for audit attribution.
-func Actor(r *http.Request) string {
-	if u, ok := r.Context().Value(userKey).(auth.User); ok {
-		return u.Username
-	}
-	return "system"
+// Actor returns the acting identity for audit attribution. Dashboard
+// authentication is disabled (open local mode), so this is a fixed identity.
+func Actor(_ *http.Request) string {
+	return "analyst"
 }
 
-func New(st *store.Store, hub *ws.Hub, ing *ingest.Processor, ingestToken string, authSvc *auth.Service) http.Handler {
-	s := &Server{st: st, hub: hub, ingest: ing, ingestToken: ingestToken,
-		auth: authSvc, loginLimiter: auth.NewRateLimiter(10, time.Minute)}
+func New(st *store.Store, hub *ws.Hub, ing *ingest.Processor, ingestToken string) http.Handler {
+	s := &Server{st: st, hub: hub, ingest: ing, ingestToken: ingestToken}
 	mux := http.NewServeMux()
-
-	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/overview", s.handleOverview)
@@ -84,65 +71,7 @@ func New(st *store.Store, hub *ws.Hub, ing *ingest.Processor, ingestToken string
 	mux.Handle("POST /api/ingest/heartbeat", s.ingestAuth(http.HandlerFunc(s.handleIngestHeartbeat)))
 	mux.Handle("POST /api/ingest/events", s.ingestAuth(http.HandlerFunc(s.handleIngestEvents)))
 
-	return logMiddleware(cors(s.authGuard(mux)))
-}
-
-/** authGuard — dashboard API requires a session; login, health, ingest and the
- * WebSocket endpoint (which checks its own query token) are exempt. */
-func (s *Server) authGuard(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-		if path == "/api/auth/login" || path == "/api/health" || strings.HasPrefix(path, "/api/ingest/") {
-			next.ServeHTTP(w, r)
-			return
-		}
-		if path == "/stream" {
-			if _, err := s.auth.Verify(q1(r, "token")); err != nil {
-				writeErr(w, 401, "invalid stream token")
-				return
-			}
-			next.ServeHTTP(w, r)
-			return
-		}
-		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		user, err := s.auth.Verify(token)
-		if err != nil {
-			writeErr(w, 401, "authentication required")
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, user)))
-	})
-}
-
-func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	ip := strings.Split(r.RemoteAddr, ":")[0]
-	if !s.loginLimiter.Allow(ip) {
-		writeErr(w, 429, "too many login attempts — try again in a minute")
-		return
-	}
-	var body struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeErr(w, 400, "invalid body")
-		return
-	}
-	user, err := s.auth.Authenticate(r.Context(), body.Username, body.Password)
-	if err != nil {
-		writeErr(w, 401, "invalid credentials")
-		return
-	}
-	token, expires, err := s.auth.Issue(user)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	s.st.InsertAudit(r.Context(), user.Username, "auth.login", "session", "dashboard sign-in from "+ip)
-	writeJSON(w, 200, map[string]any{
-		"token": token, "expiresAt": iso(expires),
-		"user": map[string]string{"username": user.Username, "role": user.Role},
-	})
+	return logMiddleware(cors(mux))
 }
 
 /* ------------------------------ helpers ------------------------------ */

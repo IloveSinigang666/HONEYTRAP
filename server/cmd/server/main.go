@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"honeypot/internal/api"
-	"honeypot/internal/auth"
 	"honeypot/internal/bus"
 	"honeypot/internal/dotenv"
 	"honeypot/internal/engine"
@@ -216,17 +215,6 @@ func main() {
 	ingestToken := env("INGEST_TOKEN", "dev-ingest-token")
 	ing := ingest.New(st, b)
 
-	// Dashboard authentication
-	authSvc := auth.NewService(st.Pool, os.Getenv("AUTH_SECRET"))
-	if err := authSvc.EnsureSchema(ctx); err != nil {
-		log.Fatalf("[server] users schema: %v", err)
-	}
-	bootstrapUser := env("AUTH_USER", "admin")
-	bootstrapPass := env("AUTH_PASSWORD", "honeypot-dev")
-	if err := authSvc.EnsureDefaultUser(ctx, bootstrapUser, bootstrapPass); err != nil {
-		log.Fatalf("[server] bootstrap user: %v", err)
-	}
-
 	// Housekeeping: retention enforcement + source enrichment
 	retentionDays := st.CurrentRetentionDays(ctx)
 	var maxmind *enrich.MaxMind
@@ -262,9 +250,9 @@ func main() {
 		}
 	}()
 
-	handler := api.New(st, hub, ing, ingestToken, authSvc)
+	handler := api.New(st, hub, ing, ingestToken)
 	log.Printf("[server] ingest endpoint active (token: %s…)", ingestToken[:4])
-	log.Printf("[server] dashboard auth enabled — bootstrap user %q", bootstrapUser)
+	log.Printf("[server] dashboard running in open local mode (no authentication)")
 	addr := ":" + port
 	log.Printf("[server] listening on http://localhost:%s", addr)
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
