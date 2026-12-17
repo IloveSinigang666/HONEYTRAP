@@ -23,23 +23,32 @@ indicators, and visualize everything through a real-time analyst dashboard.
 
 ## Quickstart
 
+**Prerequisites:** Node.js 20+, Go 1.24+, and Docker (for the PostgreSQL and
+Redis containers used by the full stack).
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/IloveSinigang666/HONEYTRAP.git
+cd HONEYTRAP
+npm install
+```
+
+### 2. Run
+
 **Full stack** (Go backend + PostgreSQL + Redis + dashboard):
 
 ```bash
-npm install
 npm run dev:go
 ```
 
-Dashboard: http://localhost:5173. Sign in with `admin` / `honeypot-dev`
-(change via `AUTH_USER` / `AUTH_PASSWORD` in `.env`).
-
-First boot seeds ~140k synthetic events; optional enrichment keys go in `.env`
-(`MAXMIND_LICENSE_KEY`, `ABUSEIPDB_API_KEY`).
+Opens at http://localhost:5173 with no sign-in (open local mode). First boot
+seeds ~140k synthetic events. Optional enrichment keys go in a `.env` file at
+the repo root: `MAXMIND_LICENSE_KEY`, `ABUSEIPDB_API_KEY`.
 
 **Demo mode** (no Docker, TypeScript mock backend):
 
 ```bash
-npm install
 npm run dev
 ```
 
