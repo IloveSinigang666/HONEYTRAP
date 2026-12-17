@@ -26,9 +26,11 @@ export default function LoginPage() {
       session.save(res.token, res.user.username, res.user.role, res.expiresAt);
       navigate('/', { replace: true });
     } catch (err) {
-      setError(err instanceof Error && err.message.includes('401')
-        ? 'Invalid username or password.'
-        : 'Sign-in failed — is the API reachable?');
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.startsWith('401')) setError('Invalid username or password.');
+      else if (msg.startsWith('429')) setError('Too many attempts — wait a minute, then try again.');
+      else if (msg.startsWith('40') || msg.startsWith('50')) setError(`Sign-in failed (${msg.slice(0, 3)}) — check the manager is running.`);
+      else setError('Cannot reach the API — confirm this tab is on http://localhost:5173 and the manager is running (npm run dev:go).');
     } finally {
       setLoading(false);
     }
