@@ -4,6 +4,8 @@ A multi-protocol honeypot platform: simulated SSH, HTTP, FTP and MySQL sensors
 collect attacker interactions, map behavior to MITRE ATT&CK techniques, extract
 indicators, and visualize everything through a real-time analyst dashboard.
 
+![HoneyGrid overview dashboard](HoneyGrid.png)
+
 > **Authorized use only.** Run sensors on isolated lab networks you own or are
 > authorized to monitor. Captured commands and payloads are stored as inert,
 > sanitized evidence, never executed.
